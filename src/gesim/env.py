@@ -92,7 +92,11 @@ class WorldModelEnv:
                 f"conditioning must be one of {CONDITIONING_MODES}, got {conditioning!r}"
             )
         bundle = episode if isinstance(episode, EpisodeBundle) else EpisodeBundle.load(episode)
-        self._bundle = bundle
+        # The server may already have reset even if a later setup step fails.
+        # Only mark the episode ready once conditioning and the observation are ready.
+        self._bundle = None
+        self._band_renderer = None
+        self._obs = None
         self._task = task or bundle.task
         self._frames = []
 
@@ -104,11 +108,11 @@ class WorldModelEnv:
         if conditioning == "episode":
             band, c2w = render_band_from_bundle(bundle)
             self._client.set_episode_traj(np.asarray(band), c2w)
-            self._band_renderer = None
         else:
             self._band_renderer = PolicyBandRenderer(bundle)
 
         self._obs = bundle.first_observation(self._task)
+        self._bundle = bundle
         return self._obs
 
     def step(
