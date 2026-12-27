@@ -130,7 +130,8 @@ class WorldModelEnv:
               as one independent window), else None.
             - ``state``: ``(T, 16)`` float32 Pose-Expert robot state predicted by
               the world model, in WM layout ``[L7_arm, L_grip, R7_arm, R_grip]``,
-              or None if the model returns no state. ``obs.state`` is the last row
+              or None if any chunk lacks per-frame state. ``obs.state`` uses the
+              final frame's prediction when available, otherwise the last action,
               reordered to policy layout for the next policy call.
             - ``info``: a ``StepInfo`` carrying the generated frames and per-frame
               task progress (when a reward client is configured).
@@ -147,6 +148,7 @@ class WorldModelEnv:
 
         frame_parts: list[np.ndarray] = []
         state_parts: list[np.ndarray] = []
+        final_state = None
         for start in range(0, actions.shape[0], self._chunk_size):
             chunk = actions[start : start + self._chunk_size]
             if self._band_renderer is not None:
@@ -155,11 +157,16 @@ class WorldModelEnv:
             frames, state = self._client.step(chunk)
             n = min(chunk.shape[0], frames.shape[0])
             frame_parts.append(frames[:n])
-            if state is not None:
+            if n and state is not None and len(state) >= n:
                 state_parts.append(state[:n])
+                final_state = state[n - 1]
+            else:
+                final_state = None
 
         frames = np.concatenate(frame_parts, axis=0)
-        state = np.concatenate(state_parts, axis=0) if state_parts else None
+        state = (
+            np.concatenate(state_parts, axis=0) if len(state_parts) == len(frame_parts) else None
+        )
         if self._keep_frames:
             self._frames.append(frames)
 
@@ -169,8 +176,8 @@ class WorldModelEnv:
             reward, progress = result.success, result.progress
 
         next_state = (
-            wm_state_to_policy_state(state[-1])
-            if state is not None and state.shape[-1] >= ACTION_DIM
+            wm_state_to_policy_state(final_state)
+            if final_state is not None and final_state.shape[-1] >= ACTION_DIM
             else wm_state_to_policy_state(actions[-1])
         )
         self._obs = Observation(

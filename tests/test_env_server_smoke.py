@@ -54,6 +54,36 @@ def test_replay_roundtrip(server, demo_bundle_dir, tmp_path):
     env.close()
 
 
+@pytest.mark.parametrize("missing_chunk", [0, 1])
+def test_partial_state_does_not_shift_frames(server, demo_bundle_dir, monkeypatch, missing_chunk):
+    from gesim.models.base import StepResult
+    from gesim.types import wm_state_to_policy_state
+
+    # Only one conditioning frame is needed to exercise the split step.
+    def one_frame(bundle):
+        return bundle.first_frame[:, :, None], bundle.initial_extrinsic[:, None]
+
+    monkeypatch.setattr("gesim.env.render_band_from_bundle", one_frame)
+    step = server.model.step
+    chunks = iter(range(2))
+
+    def predict(actions):
+        frames = step(actions).frames
+        state = None if next(chunks) == missing_chunk else actions + 1
+        return StepResult(frames=frames, state=state)
+
+    monkeypatch.setattr(server.model, "step", predict)
+    url = f"http://127.0.0.1:{server.port}"
+    with WorldModelEnv(url, chunk_size=2, compress_actions=False) as env:
+        env.reset(demo_bundle_dir, conditioning="episode")
+        actions = np.arange(48, dtype=np.float32).reshape(3, 16)
+        obs, _, state, info = env.step(actions)
+        assert len(info.frames) == 3
+        expected = actions[-1] if missing_chunk == 1 else actions[-1] + 1
+        np.testing.assert_array_equal(obs.state, wm_state_to_policy_state(expected))
+        assert state is None
+
+
 def test_compress_actions_default(server, demo_bundle_dir):
     # Default compress_actions=True: a 30-action chunk -> one 25-row model chunk.
     env = WorldModelEnv(f"http://127.0.0.1:{server.port}")
