@@ -33,6 +33,8 @@ def compress_action_chunk(
     if actions.ndim != 2:
         raise ValueError(f"actions must be (L, C); got {actions.shape}")
     L, C = actions.shape
+    if target_len < 1:
+        raise ValueError("target_len must be positive")
     if L < target_len:
         raise ValueError(
             f"compress_action_chunk needs L >= target_len; got L={L}, target_len={target_len}"

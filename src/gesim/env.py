@@ -59,9 +59,11 @@ class WorldModelEnv:
         user_name: str = "gesim",
         timeout: float = 300.0,
     ):
+        self._chunk_size = int(chunk_size)
+        if self._chunk_size < 1:
+            raise ValueError("chunk_size must be positive")
         self._client = WorldModelClient(server_url, user_name=user_name, timeout=timeout)
         self._reward = reward
-        self._chunk_size = int(chunk_size)
         self._keep_frames = bool(keep_frames)
         self._compress_actions = bool(compress_actions)
         self._bundle: EpisodeBundle | None = None
@@ -140,6 +142,9 @@ class WorldModelEnv:
         actions = np.asarray(actions, dtype=np.float32)
         if actions.ndim != 2 or actions.shape[1] != ACTION_DIM:
             raise ValueError(f"actions must be (L, {ACTION_DIM}), got {actions.shape}")
+
+        if actions.shape[0] == 0:
+            raise ValueError("actions must contain at least one row")
 
         # Compress a long chunk to one model chunk -> a single WM inference per turn.
         if self._compress_actions and actions.shape[0] > self._chunk_size:

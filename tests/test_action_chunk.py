@@ -4,6 +4,40 @@ import pytest
 from gesim.action_chunk import compress_action_chunk
 
 
+@pytest.mark.parametrize("size", [0, -1])
+def test_nonpositive_chunk_size_rejected_before_connecting(monkeypatch, size):
+    from unittest.mock import Mock
+
+    from gesim import WorldModelEnv
+
+    client = Mock()
+    monkeypatch.setattr("gesim.env.WorldModelClient", client)
+    with pytest.raises(ValueError, match="chunk_size"):
+        WorldModelEnv("http://localhost", chunk_size=size)
+    client.assert_not_called()
+
+
+@pytest.mark.parametrize("size", [0, -1])
+def test_nonpositive_compression_length(size):
+    with pytest.raises(ValueError, match="target_len"):
+        compress_action_chunk(np.zeros((3, 16)), size)
+
+
+def test_empty_step_does_not_send_actions(monkeypatch, demo_bundle_dir):
+    from unittest.mock import Mock
+
+    from gesim import WorldModelEnv
+
+    client = Mock()
+    monkeypatch.setattr("gesim.env.WorldModelClient", lambda *args, **kwargs: client)
+    monkeypatch.setattr("gesim.env.render_band_from_bundle", lambda bundle: ([], []))
+    with WorldModelEnv("http://localhost") as env:
+        env.reset(demo_bundle_dir, conditioning="episode")
+        with pytest.raises(ValueError, match="actions must contain at least one row"):
+            env.step(np.empty((0, 16)))
+        client.step.assert_not_called()
+
+
 def test_compress_shape_and_endpoints():
     rng = np.random.default_rng(0)
     actions = rng.uniform(-1, 1, size=(50, 16)).astype(np.float32)
