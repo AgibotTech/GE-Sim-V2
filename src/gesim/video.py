@@ -21,7 +21,11 @@ def save_video(frames: np.ndarray, path: str, fps: int = 16):
     rows = (rows.transpose(0, 2, 3, 1) * 255.0).clip(0, 255).astype(np.uint8)
     rows = np.ascontiguousarray(rows)
 
-    height, width = rows.shape[1], rows.shape[2]
+    # yuv420p needs even dimensions, and OpenCV can silently crop odd edges.
+    height, width = rows.shape[1:3]
+    if height % 2 or width % 2:
+        rows = np.pad(rows, ((0, 0), (0, height % 2), (0, width % 2), (0, 0)), mode="edge")
+        height, width = rows.shape[1:3]
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg:
         cmd = [
