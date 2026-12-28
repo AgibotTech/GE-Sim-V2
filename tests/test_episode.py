@@ -24,6 +24,21 @@ def test_bundle_load(demo_bundle_dir):
     assert bundle.initial_extrinsic.shape == (v, 4, 4)
 
 
+def test_legacy_camera_range_survives_bundle_loading(tmp_path):
+    np.save(tmp_path / "intrinsic.npy", np.zeros((3, 3, 3)))
+    np.save(tmp_path / "extrinsic_alignstate_0.npy", np.zeros((3, 1, 4, 4)))
+    np.save(tmp_path / "state_joints_0.npy", np.zeros((1, 20)))
+    (tmp_path / "task.txt").write_text("test", encoding="utf-8")
+    pixels = np.broadcast_to(np.array([-1.0, 0.0, 1.0], dtype=np.float32), (4, 5, 3))
+    np.save(tmp_path / "cur_head.npy", pixels)
+    np.save(tmp_path / "cur_left.npy", pixels.transpose(2, 0, 1))
+    np.save(tmp_path / "cur_right.npy", (pixels + 1) / 2)
+
+    obs = EpisodeBundle.load(tmp_path).first_observation()
+    for name in VIEW_NAMES:
+        np.testing.assert_array_equal(obs.images[name][0, 0], [0, 128, 255])
+
+
 def test_first_observation(demo_bundle_dir):
     bundle = EpisodeBundle.load(demo_bundle_dir)
     obs = bundle.first_observation()

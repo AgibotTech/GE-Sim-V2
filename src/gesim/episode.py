@@ -99,14 +99,6 @@ def _load_camera_image(assets_dir: Path, stem: str) -> np.ndarray:
 
     if npy_path.is_file():
         arr = np.load(npy_path)
-        if arr.dtype != np.uint8:
-            # Older/foreign bundles may have stored float; clip + cast to keep the contract.
-            if np.issubdtype(arr.dtype, np.floating):
-                if float(arr.max()) <= 1.0 + 1e-3:
-                    arr = (np.clip(arr, 0.0, 1.0) * 255.0).round()
-                else:
-                    arr = np.clip(arr, 0.0, 255.0)
-            arr = arr.astype(np.uint8)
         # CHW → HWC so downstream code can rely on a single layout.
         if arr.ndim == 3 and arr.shape[0] == 3 and arr.shape[2] != 3:
             arr = np.transpose(arr, (1, 2, 0))
@@ -114,7 +106,11 @@ def _load_camera_image(assets_dir: Path, stem: str) -> np.ndarray:
             raise ValueError(
                 f"{npy_path} has unexpected shape {arr.shape}; expected (H,W,3) or (3,H,W)."
             )
-        return arr
+        if np.issubdtype(arr.dtype, np.floating):
+            # Normalize before quantization so signed camera data keeps its negative range.
+            chw = _chw_to_float01(arr.transpose(2, 0, 1))
+            arr = (chw.transpose(1, 2, 0) * 255.0).round()
+        return arr.astype(np.uint8, copy=False)
 
     raise FileNotFoundError(
         f"No {png_path.name} or {npy_path.name} under {base.resolve()}. "
